@@ -1,0 +1,15 @@
+{
+  "name": "Scrape Master",
+  "short_name": "Scrape Master",
+  "description": "Find businesses near any area, with phone, website, address and map location.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#14325c",
+  "theme_color": "#14325c",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}
+  ]
+}

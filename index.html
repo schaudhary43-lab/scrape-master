@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Scrape Master</title>
+<meta name="description" content="Find businesses near any area, with phone, website, address and map location.">
+<meta name="theme-color" content="#14325c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Scrape Master">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><img src="icon-192.png" alt="" width="28" height="28"><span>Scrape Master</span></div>
+  <button id="install" class="ghost" hidden>Install app</button>
+</header>
+
+<main>
+  <section class="panel" aria-label="Search">
+    <div class="field">
+      <label for="area">Area</label>
+      <div class="row">
+        <input id="area" type="search" autocomplete="off" placeholder="e.g. Madhapur, Hyderabad  or  17.44, 78.39" enterkeyhint="search">
+        <button id="loc" class="icon" type="button" title="Use my location" aria-label="Use my location">📍</button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="radius">Distance from the centre: <b id="rv">3 km</b></label>
+      <input id="radius" type="range" min="1" max="15" value="3">
+    </div>
+    <div class="field">
+      <label>What to find</label>
+      <div id="cats" class="chips" role="group" aria-label="Categories"></div>
+      <div class="mini"><button id="all" class="link" type="button">Select all</button> · <button id="none" class="link" type="button">Clear</button></div>
+    </div>
+    <button id="go" class="primary" type="button">Search</button>
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+  </section>
+
+  <section id="results" hidden>
+    <div class="toolbar">
+      <div id="count" class="count"></div>
+      <input id="q" type="search" placeholder="Filter by name…" aria-label="Filter by name">
+      <div class="chips small">
+        <button class="chip tog" data-f="phone" type="button">Has phone</button>
+        <button class="chip tog" data-f="email" type="button">Has email</button>
+        <button class="chip tog" data-f="website" type="button">Has website</button>
+      </div>
+      <select id="sort" aria-label="Sort by">
+        <option value="dist">Nearest first</option>
+        <option value="name">Name A–Z</option>
+        <option value="complete">Most complete first</option>
+      </select>
+      <button id="csv" class="primary small" type="button">Download CSV</button>
+    </div>
+    <div id="list" class="grid"></div>
+    <button id="more" class="ghost wide" type="button" hidden>Show more</button>
+  </section>
+
+  <p class="foot">Data © OpenStreetMap contributors (ODbL). Only details published on the map appear here, so some cards have no phone or email. Owner name and notes are yours to add on each card and stay on this device.</p>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
