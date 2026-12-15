@@ -1,4 +1,4 @@
-const V = "scrape-master-v1";
+const V = "scrape-master-v2";
 const SHELL = ["./", "index.html", "app.js", "style.css", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {

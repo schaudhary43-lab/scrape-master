@@ -18,6 +18,7 @@ const SERVERS = [
   "https://overpass-api.de/api/interpreter",
   "https://overpass.kumi.systems/api/interpreter",
   "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
 ];
 const PAGE = 36;
 const DAY = 864e5;
@@ -83,27 +84,31 @@ async function locate(text){
   store.set(key, out); return out;
 }
 
-/* ---------- fast search: staggered requests to several free servers ---------- */
-function overpass(query, onTry){
+/* ---------- searching: one small request per category, several free servers ---------- */
+let serverOrder = [...SERVERS.keys()];
+function overpassOnce(query, onTry){
   return new Promise((resolve, reject) => {
     const ctrls = [], started = new Set(); let done = false, failed = 0, lastErr = "";
     const fail = (i, why) => {
       if (done) return; lastErr = why; failed++;
-      if (failed >= SERVERS.length) reject(new Error("The free map servers are busy ("+lastErr+"). Wait a minute and try again, or choose a smaller distance."));
-      else start(i+1);
+      if (failed >= serverOrder.length) reject(new Error(lastErr));
+      else start(pos(i)+1);
     };
-    const start = i => {
-      if (done || i >= SERVERS.length || started.has(i)) return;
-      started.add(i); onTry && onTry(i);
+    const pos = i => serverOrder.indexOf(i);
+    const start = p => {
+      if (done || p >= serverOrder.length || started.has(p)) return;
+      started.add(p); const i = serverOrder[p]; onTry && onTry(p);
       const c = new AbortController(); ctrls.push(c);
-      const timer = setTimeout(() => c.abort(), 50000);
-      setTimeout(() => start(i+1), 7000);           // slow server? ask the next one too
+      const timer = setTimeout(() => c.abort(), 45000);
+      setTimeout(() => start(p+1), 9000);               // slow server? ask the next one too
       fetch(SERVERS[i], {method:"POST", body:new URLSearchParams({data:query}), signal:c.signal})
-        .then(r => { if (!r.ok) throw new Error("HTTP "+r.status); return r.json(); })
+        .then(r => { if (!r.ok) throw new Error("HTTP "+r.status); return r.json().catch(() => { throw new Error("busy reply"); }); })
         .then(j => {
           if (done) return;
-          if (j.remark && /error|timed out|out of memory/i.test(j.remark) && !(j.elements||[]).length) throw new Error("search too large");
-          done = true; ctrls.forEach(x => x.abort()); resolve(j.elements || []);
+          if (j.remark && /error|timed out|out of memory/i.test(j.remark) && !(j.elements||[]).length) throw new Error("server gave up");
+          done = true; ctrls.forEach(x => x.abort());
+          serverOrder = [i, ...serverOrder.filter(x => x!==i)];   // remember the server that worked
+          resolve(j.elements || []);
         })
         .catch(e => fail(i, e.name==="AbortError" ? "timed out" : e.message))
         .finally(() => clearTimeout(timer));
@@ -111,11 +116,18 @@ function overpass(query, onTry){
     start(0);
   });
 }
-function buildQuery(c, radius, ids){
-  const parts = [];
-  for (const cat of CATS) if (ids.includes(cat.id)) for (const [k,v] of cat.f)
-    parts.push(`nwr(around:${radius},${c.lat},${c.lon})[${k}${v?`~"^(${v.join("|")})$"`:""}];`);
-  return `[out:json][timeout:60];(${parts.join("")});out center tags;`;
+async function overpass(query, onTry){
+  let err;
+  for (let round = 0; round < 3; round++){
+    try{ return await overpassOnce(query, onTry); }catch(e){ err = e; await new Promise(r => setTimeout(r, 2500*(round+1))); }
+  }
+  throw err;
+}
+function buildCatQuery(c, radius, cat){
+  const dLat = radius/111320, dLon = radius/(111320*Math.cos(c.lat*Math.PI/180));
+  const box = [c.lat-dLat, c.lon-dLon, c.lat+dLat, c.lon+dLon].map(x => x.toFixed(5)).join(",");
+  const parts = cat.f.map(([k,v]) => `nwr[${k}${v?`~"^(${v.join("|")})$"`:""}](${box});`).join("");
+  return `[out:json][timeout:40];(${parts});out center tags;`;
 }
 
 /* ---------- turn raw map items into clean records ---------- */
@@ -220,6 +232,14 @@ function downloadCsv(){
 }
 
 /* ---------- search ---------- */
+async function loadCat(c, radius, cat, force){
+  const key = ["v2", c.lat.toFixed(4), c.lon.toFixed(4), radius, cat.id].join("|");
+  const hit = force ? null : await cacheGet(key);
+  if (hit && Date.now()-hit.t < DAY) return {els:hit.els, cached:true};
+  const els = await overpass(buildCatQuery(c, radius, cat));
+  cacheSet(key, {t:Date.now(), els});
+  return {els, cached:false};
+}
 async function search(force){
   if (state.busy) return;
   const area = $("#area").value.trim(), ids = [...state.selected];
@@ -230,24 +250,31 @@ async function search(force){
     const c = await locate(area), radius = +$("#radius").value*1000;
     state.center = c;
     store.set("last", {area, radius:$("#radius").value, ids});
-    const key = [c.lat.toFixed(4), c.lon.toFixed(4), radius, ids.slice().sort().join(",")].join("|");
-    const hit = force ? null : await cacheGet(key);
-    let els, fromCache = false;
-    if (hit && Date.now()-hit.t < DAY){ els = hit.els; fromCache = true; }
-    else{
-      status("Searching near "+c.label+"… this can take 10–30 seconds on the free servers.","busy");
-      els = await overpass(buildQuery(c, radius, ids), i => { if (i>0) status("First server is slow, trying another…","busy"); });
-      cacheSet(key, {t:Date.now(), els});
-    }
-    const places = [], seen = new Set();
-    for (const e of els){ const p = toPlace(e, c); if (p && !seen.has(p.id)){ seen.add(p.id); places.push(p); } }
-    const skipped = els.length - places.length;
-    state.places = places;
-    $("#results").hidden = false;
-    applyFilters();
-    const ph = places.filter(p=>p.phones.length).length, em = places.filter(p=>p.emails.length).length;
-    status(`${places.length} places near ${c.label}. ${ph} with phone, ${em} with email.`+(skipped?` ${skipped} unnamed items left out.`:"")+(fromCache?" Saved on this device (under a day old). To refresh, change the distance by 1 km and search again.":""));
-    $("#results").scrollIntoView({behavior:"smooth", block:"start"});
+    const byId = new Map(); let skipped = 0, doneN = 0, cachedN = 0; const failed = [], queue = ids.slice();
+    const refresh = () => { state.places = [...byId.values()]; $("#results").hidden = false; applyFilters(); };
+    const worker = async () => {
+      while (queue.length){
+        const nextId = queue.shift(), cat = CATS.find(x => x.id===nextId);
+        status(`Searching near ${c.label}… ${doneN} of ${ids.length} groups done (${cat.label} now). Free servers can take 10–40 seconds each.`,"busy");
+        try{
+          const {els, cached} = await loadCat(c, radius, cat, force);
+          if (cached) cachedN++;
+          for (const e of els){ const p = toPlace(e, c); if (!p){ skipped++; continue; } if (p.dist*1000 <= radius*1.02 && !byId.has(p.id)) byId.set(p.id, p); }
+          refresh();
+        }catch(e){ failed.push(cat.label); }
+        doneN++;
+      }
+    };
+    await Promise.all([worker(), worker()]);
+    refresh();
+    const ph = state.places.filter(p=>p.phones.length).length, em = state.places.filter(p=>p.emails.length).length;
+    if (failed.length === ids.length)
+      status("The free map servers are busy right now, so nothing loaded. Wait a minute and press Search again, or choose a smaller distance.","err");
+    else if (failed.length)
+      status(`${state.places.length} places loaded. Could not load: ${failed.join(", ")} (servers busy). Press Search again to retry only those.`,"err");
+    else
+      status(`${state.places.length} places near ${c.label}. ${ph} with phone, ${em} with email.`+(cachedN?` ${cachedN} group${cachedN>1?"s":""} came from this device (under a day old).`:""));
+    if (state.places.length) $("#results").scrollIntoView({behavior:"smooth", block:"start"});
   }catch(e){
     status(navigator.onLine ? e.message : "You are offline. Searches you made before still open; new ones need internet.","err");
   }finally{ state.busy = false; $("#go").disabled = false; }
