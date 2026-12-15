@@ -1,0 +1,17 @@
+{
+  "name": "scrape-master",
+  "version": "1.0.0",
+  "description": "Find local businesses with phone, website and map location",
+  "main": "main.js",
+  "author": "S S Chaudhary",
+  "license": "UNLICENSED",
+  "scripts": { "dist": "electron-builder --win --publish never" },
+  "build": {
+    "appId": "com.scrapemaster.app",
+    "productName": "Scrape Master",
+    "files": ["main.js", "app/**"],
+    "win": { "target": "nsis", "icon": "app/icon-512.png" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+  },
+  "devDependencies": { "electron": "^33.0.0", "electron-builder": "^25.1.8" }
+}

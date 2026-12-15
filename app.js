@@ -221,12 +221,21 @@ function cell(v){
   if (/^[=+\-@\t\r]/.test(s) && !/^-?\d+(\.\d+)?$/.test(s)) s = "\t"+s;   // stops spreadsheets running text as a formula
   return '"'+s.replace(/"/g,'""')+'"';
 }
+async function saveNative(name, text){
+  try{
+    const {Filesystem, Share} = window.Capacitor.Plugins;
+    const r = await Filesystem.writeFile({path:name, data:text, directory:"CACHE", encoding:"utf8"});
+    await Share.share({title:name, url:r.uri, dialogTitle:"Save or send the CSV"});
+  }catch(e){ status("Could not save the file: "+(e.message||e),"err"); }
+}
 function downloadCsv(){
   const head = ["Name","Category","Phone","Email","Website","Address","Latitude","Longitude","Distance (km)","Google Maps","Operator (as published)","Owner name","Notes","OpenStreetMap"];
   const rows = state.view.map(p => { const n = notes[p.id]||{}; return [p.name,p.catLabel,p.phones.join("; "),p.emails.join("; "),p.website,p.address,p.lat,p.lon,p.dist.toFixed(2),
     `https://www.google.com/maps/search/?api=1&query=${p.lat}%2C${p.lon}`,p.operator,n.owner||"",n.note||"",p.osm]; });
   const text = "﻿"+[head,...rows].map(r=>r.map(cell).join(",")).join("\r\n");
   const name = "scrape master "+($("#area").value.replace(/[^\p{L}\p{N} ]/gu," ").replace(/\s+/g," ").trim()||"results")+".csv";
+  const cap = window.Capacitor;
+  if (cap?.isNativePlatform?.() && cap.Plugins?.Filesystem && cap.Plugins?.Share) return saveNative(name, text);   // Android app
   const a = h("a",{href:URL.createObjectURL(new Blob([text],{type:"text/csv;charset=utf-8"})),download:name});
   document.body.append(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000);
 }
