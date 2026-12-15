@@ -36,7 +36,7 @@ jobs:
           cp index.html app.js style.css manifest.webmanifest icon-192.png icon-512.png mobile/www/
           cd mobile
           npm init -y
-          npm install @capacitor/core @capacitor/cli @capacitor/android @capacitor/filesystem @capacitor/share
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7 @capacitor/filesystem@7 @capacitor/share@7
           npx cap init "Scrape Master" com.scrapemaster.app --web-dir www
           npx cap add android
           sed -i 's#<application#<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/><application#' android/app/src/main/AndroidManifest.xml
