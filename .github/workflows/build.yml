@@ -40,6 +40,8 @@ jobs:
           npx cap init "Scrape Master" com.scrapemaster.app --web-dir www
           npx cap add android
           sed -i 's#<application#<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/><application#' android/app/src/main/AndroidManifest.xml
+          mkdir -p resources && cp ../mobile-assets/*.png resources/
+          npx @capacitor/assets@3 generate --android --iconBackgroundColor '#14325c' --iconBackgroundColorDark '#14325c'
           npx cap sync android
           cd android && ./gradlew assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk ../../Scrape-Master.apk
